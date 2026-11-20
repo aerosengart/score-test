@@ -54,9 +54,10 @@ def test_map_params_simple(simul_data, nb_model):
     data.resample()
     model = nb_model('tests/data/nb_model_small.yaml', data)
     ## overwrite fixed effects
-    new_fx_effs = jnp.ones(model.fx_effs_arr.shape)
-    new_fx_effs = new_fx_effs.at[1:, :].set(new_fx_effs[1:, :] + 1)
-    new_disp    = jnp.ones(model.disp_arr.shape)
+    new_fx_effs = np.ones(model.fx_effs_arr.shape)
+    new_fx_effs[1:, :] = new_fx_effs[1:, :] + 1
+    #new_fx_effs = new_fx_effs.at[1:, :].set(new_fx_effs[1:, :] + 1)
+    new_disp    = np.ones(model.disp_arr.shape)
     mapping, params = glmmtmb.set_map_params(model, new_fx_effs, new_disp)
     with (ro.default_converter + pandas2ri.converter).context():
         mapping = ro.conversion.get_conversion().rpy2py(mapping)
@@ -144,7 +145,7 @@ def test_extract_fx_effs(simul_data, nb_model):
         params   = param_values
     )
     extracted = glmmtmb.extract_fx(model, fit)
-    assert jnp.allclose(extracted, fx_effs_arr)
+    assert np.allclose(extracted, fx_effs_arr)
 
 
 def test_extract_rd_effs(simul_data, nb_model):
@@ -177,7 +178,7 @@ def test_extract_rd_effs(simul_data, nb_model):
         params   = param_values
     )
     extracted = glmmtmb.extract_fx(model, fit)
-    assert jnp.allclose(extracted, fx_effs_arr)
+    assert np.allclose(extracted, fx_effs_arr)
 
 
     ## get data frame and model formula
@@ -204,4 +205,4 @@ def test_extract_rd_effs(simul_data, nb_model):
         params   = param_values
     )
     extracted = glmmtmb.extract_fx(model, fit)
-    assert jnp.allclose(extracted, fx_effs_arr)
+    assert np.allclose(extracted, fx_effs_arr)

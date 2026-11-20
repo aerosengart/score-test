@@ -1,4 +1,5 @@
 import jax.numpy as jnp
+import numpy as np
 
 def test_ell_one(simul_data):
     ## n_samps: 50
@@ -14,7 +15,7 @@ def test_ell_one(simul_data):
     assert eta_arr.shape == (100, 50)
     assert len(data.targ_idx) == len(data.samp_idx) == len(data.counts)
     ## data values
-    assert jnp.array_equal(data.x_arr, jnp.ones((50, 1)))
+    assert np.array_equal(data.x_arr, np.ones((50, 1)))
     ## resample and check things didn't change
     data.resample()
     eta_arr = data.compute_eta()
@@ -24,7 +25,7 @@ def test_ell_one(simul_data):
     assert eta_arr.shape == (100, 50)
     assert len(data.targ_idx) == len(data.samp_idx) == len(data.counts)
     ## data values
-    assert jnp.array_equal(data.x_arr, jnp.ones((50, 1)))
+    assert np.array_equal(data.x_arr, np.ones((50, 1)))
     assert data.counts != old_counts
-    assert jnp.array_equal(data.mix_dist, old_mix_dist)
+    assert np.array_equal(data.mix_dist, old_mix_dist)
 

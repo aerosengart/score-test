@@ -44,7 +44,7 @@ def test_nb_use_true(simul_data, nb_model):
     #assert np.array_equal(model.mu_arr, data.compute_mu())
 
 
-def test_splash_use_true(splash_data, nb_model):
+def test_splash(splash_data, nb_model):
     data = splash_data('tests/data/splash_data_dummy.yaml', 'test_anchor')
     model = nb_model('tests/data/nb_model.yaml', data)
     ## data dimensions
@@ -54,3 +54,5 @@ def test_splash_use_true(splash_data, nb_model):
     assert np.array_equal(model.rd_effs_arr, np.zeros((5, 1)))
     assert np.array_equal(model.var_comp, np.zeros((1,)))
     assert np.allclose(model.compute_mu(), model.mu_arr)
+    assert np.allclose(model.offsets, data.offsets)
+    assert model.offsets[3] == 1.3070270869693283
