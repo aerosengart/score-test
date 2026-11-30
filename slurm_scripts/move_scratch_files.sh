@@ -1,8 +1,9 @@
 #!/bin/bash
-#SBATCH --partition=Leviathans
 #SBATCH --job-name=move-results ## create a short name for your job
 #SBATCH --time=00:10:00         ## total run time limit (HH:MM:SS)
-#SBATCH --nice=0                ## deprioritize to be nice to others
+#SBATCH --nodes=1
+#SBATCH --tasks-per-node=1
+#SBATCH --mem=10G
 
 ## $1 - scratch output directory
 ## $2 - final output directory

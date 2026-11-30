@@ -33,7 +33,7 @@ import numpy as np
 
 from tqdm        import tqdm
 
-sys.path.append('/home/arosenga/score-test')
+sys.path.append('/scratch/group/p.mth240028.000/score-test/score-test')
 from stat_module import score, info, helpers
 
 from data_module.dispatch  import data_types
@@ -93,12 +93,12 @@ def main():
         m_dict = yaml.safe_load(file)
 
     ## check if save path exists just one time
-    out_dir_succ = os.path.join(args.out_dir, 'score_test/success')
-    out_dir_unst = os.path.join(args.out_dir, 'score_test/unstable')
-    out_dir_fail = os.path.join(args.out_dir, 'score_test/failure')
-    final_succ = os.path.join(m_dict['out_dir'], 'score_test/success')
-    final_unst = os.path.join(m_dict['out_dir'], 'score_test/unstable')
-    final_fail = os.path.join(m_dict['out_dir'], 'score_test/failure')
+    out_dir_succ = os.path.join(args.out_dir, 'success')
+    out_dir_unst = os.path.join(args.out_dir, 'unstable')
+    out_dir_fail = os.path.join(args.out_dir, 'failure')
+    final_succ = os.path.join(m_dict['out_dir'], 'success')
+    final_unst = os.path.join(m_dict['out_dir'], 'unstable')
+    final_fail = os.path.join(m_dict['out_dir'], 'failure')
     table_dir = os.path.join(args.out_dir, 'anchor_tables')
 
     if not os.path.isdir(out_dir_succ):
@@ -144,8 +144,8 @@ def main():
         ## new logger for anchor
         ## anchor score test was already run
         if os.path.isfile(os.path.join(final_succ, f'{j}_{anchor}.json')) \
-            or os.path.isfile(os.path.join(final_unst, f'{j}_{anchor}.json')) \
-                or os.path.isfile(os.path.join(final_fail, f'{j}_{anchor}.log')):
+            or os.path.isfile(os.path.join(final_unst, f'{j}_{anchor}.json')): #\
+                # or os.path.isfile(os.path.join(final_fail, f'{j}_{anchor}.log')):
             print(f'Anchor {anchor} already run. Skipping')
             continue
         

@@ -47,7 +47,8 @@ def fit(model):
     ## model fitting arguments dictionary
     fit_args = {
         'overdispersion_shrinkage': False,
-        'do_cox_reid_adjustment': False
+        'do_cox_reid_adjustment': False,
+	'ridge_penalty': 1e-8
     }
     if isinstance(model.estim_disp, list):
         fit_args['overdispersion'] = ro.FloatVector(model.estim_disp)
