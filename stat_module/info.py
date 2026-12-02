@@ -3,6 +3,7 @@
 import jax
 import itertools
 import scipy
+import math
 
 import jax.numpy    as jnp
 import numpy        as np
@@ -32,7 +33,73 @@ def info_fx_effs_fx_effs(
     vals = np.swapaxes(x_arr[None, :, :] * omega_vals[:, :, None], 1, 2) @ x_arr
     return vals
 
+
 def info_disp_disp(
+        model,
+        abs_tol: float = 1e-10,
+        rel_tol: float = 1e-8,
+        width: float = 1.0
+    ) -> np.array:
+    """
+    Compute variance of score for dispersion parameters. 
+
+    ARGS:
+        model  - an instance of class Model
+        tol    - positive float
+    RETURNS:
+        np.array - the covariance matrix for the score components for the dispersion parameters (n_targs, 1, 1)
+    RAISES:
+        None
+    """
+    mu_arr = model.compute_mu()
+    disp_arr = model.disp_arr * np.ones((1, mu_arr.shape[-1]))
+    max_mu = np.max(mu_arr)
+    min_gamma = np.min(disp_arr)
+    c = 2 * math.e**(-1/2)
+
+    info_term2 = mu_arr / (disp_arr * (disp_arr + mu_arr))
+    eps_min = abs_tol / np.max(info_term2)
+    eps_max = abs_tol / np.max(info_term2)
+
+    t_min = min(np.sqrt(2 * (math.e - 1) * eps_min / (math.e * max_mu)), 1)
+    t_max = max((2 / min_gamma) * np.log(c * np.log(1 + max_mu / min_gamma) / (min_gamma * (1 - 1 / math.e) * eps_max)), 1)
+    s_min = np.log(t_min)
+    s_max = np.log(t_max)
+
+    def integrand(s, gamma, mu, term2):
+        exp_s = np.exp(s)
+        one_min_s_val = -np.expm1(-exp_s)
+        w_func = exp_s * np.exp(-exp_s * gamma) / one_min_s_val
+        q_func = mu / gamma * one_min_s_val
+        log_1p_q = np.log1p(q_func)
+        one_min_r = -np.expm1(-gamma * log_1p_q)
+        return w_func * one_min_r * exp_s / term2
+
+    obs_vals, _ = scipy.integrate.quad_vec(integrand, s_min, s_max, args = (disp_arr, mu_arr, info_term2), epsrel = 1e-10, norm = 'max')
+    info_disp = obs_vals * info_term2 - info_term2
+    max_rel_targ_err = 1
+    n_iter = 0
+    err = 0
+
+    while max_rel_targ_err > rel_tol and n_iter < 8:
+        s_min -= width
+        s_max += width
+        n_iter += 1
+        obs_vals, err = scipy.integrate.quad_vec(integrand, s_min, s_max, args = (disp_arr, mu_arr, info_term2), epsrel = 1e-10, norm = 'max')
+        info_disp2 = (obs_vals - 1) * info_term2 
+        max_rel_targ_err = np.max(np.sum(abs(info_disp2 - info_disp), axis = 1) / np.sum(abs(info_disp2), axis = 1))
+        info_disp = info_disp2
+
+    if max_rel_targ_err > 1e-8 and n_iter == 8:
+        print('Maximum iterations reached.')
+    
+    if err * 1e8 > 0.1:
+        print('Quadrature error overwhelms truncation error')
+
+    return np.sum(info_disp, axis = 1)
+
+
+def info_disp_disp_old(
         model, 
         tol: float = 1e-12
     ) -> np.array:
