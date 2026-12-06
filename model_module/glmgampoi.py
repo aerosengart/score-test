@@ -107,6 +107,59 @@ def fit(model):
     return fx_effs, disps, offsets, mu_arr
 
 
+
+def estim_disp_clip(model):
+    """
+    Wrapper for glmGamPoi fit in R. Fits separate Poisson GLMs to each target's data in order to obtain an estimate of the clipping range for the overdispersion parameters, gamma. 
+
+    ARGS:
+        model - instance of Model class
+    RAISES:
+        None
+    RETURNS:
+        three np.arrays; fixed effects estimates (k, p), dispersion parameter estimates (k, 1), offsets (k, 1), estimated means (n, k)
+    """
+    matrix_lib = importr('Matrix')
+    glmgampoi  = importr('glmGamPoi')
+    ## create sparseMatrix --- targets need to be rows
+    model_df = matrix_lib.sparseMatrix(
+        i = ro.IntVector(model.data.targ_idx),
+        j = ro.IntVector(model.data.samp_idx),
+        x = ro.IntVector(model.data.counts),
+    ) 
+
+    ## model fitting arguments dictionary
+    fit_args = {
+        'overdispersion': False,
+        'overdispersion_shrinkage': False,
+        'do_cox_reid_adjustment': False,
+	    'ridge_penalty': 1e-8
+    }
+
+    if model.data.x_arr.shape[1] - 1 > 0:
+        ## there are slopes in model, so need to create col_data object
+        x_targs_dict = {}
+        formula   = f'~ 1'
+        for i in range(1, model.data.x_arr.shape[1]):
+            x_i_list = model.data.x_arr[:, i].tolist()
+            x_targs_dict[f'x{i}'] = x_i_list
+            formula += f' + x{i}'
+        x_targs_pd = pd.DataFrame(x_targs_dict)
+        ## to R dataframe
+        with (ro.default_converter + pandas2ri.converter).context():
+            col_df = ro.conversion.get_conversion().py2rpy(x_targs_pd)
+        fit_args['design'] = ro.Formula(formula)
+        fit_args['col_data'] = col_df
+
+    if model.data.outcome == 'splash':
+        fit_args['offset'] = ro.FloatVector(model.data.offsets)
+        fit_args['size_factors'] = False
+
+    fit = glmgampoi.glm_gp(model_df, **fit_args)
+    mu_arr = np.array(fit.rx2['Mu'])
+    return mu_arr
+
+
 def extract_estims(fit):
     """
     Extract fixed effects coefficients and negative binomial overdispersion parameter estimates.
@@ -119,7 +172,13 @@ def extract_estims(fit):
     ## extract fixed effects
     fx_effs = np.array(base.summary(fit).rx2('Beta'))
     ## overdispersion is inverse of how we specify it (1 / disp)
-    disps  = 1 / np.array(base.summary(fit).rx2('overdispersions'))
+    ## glmgampoi can estimate exactly zero, so silence warning
+    with np.errstate(divide = 'ignore', invalid = 'ignore'):
+        disps  = 1 / np.array(base.summary(fit).rx2('overdispersions'))
+    ## make sure 1 / 0 is set to infinity
+    inv_disps = np.array(base.summary(fit).rx2('overdispersions'))
+    zero_disps = np.where(inv_disps == 0.0)
+    inv_disps[zero_disps] = np.inf
     disps = np.expand_dims(disps, 1)
     ## size factors = exp(offsets), so take log
     offsets = np.log(np.array(base.summary(fit).rx2('size_factors')))

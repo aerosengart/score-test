@@ -36,30 +36,44 @@ def info_fx_effs_fx_effs(
 
 def info_disp_disp(
         model,
-        abs_tol: float = 1e-10,
-        rel_tol: float = 1e-8,
-        width: float = 1.0
+        trunc_tol:  float = 1e-10,
+        approx_tol: float = 1e-4,
+        rel_tol:    float = 1e-8,
+        width:      float = 1.0
     ) -> np.array:
     """
     Compute variance of score for dispersion parameters. 
 
     ARGS:
-        model  - an instance of class Model
-        tol    - positive float
+        model      - an instance of class Model
+        trunc_tol  - positive float; relative truncation tolerance
+        approx_tol - positive float; information approximation tolerance
+        rel_tol    - positive float; relative tolerance threshold 
+        width      - positive float; increment for integral limits
     RETURNS:
-        np.array - the covariance matrix for the score components for the dispersion parameters (n_targs, 1, 1)
+        np.array - the covariance matrix for the score components for the dispersion parameters (n_targs,)
     RAISES:
         None
     """
     mu_arr = model.compute_mu()
-    disp_arr = model.disp_arr * np.ones((1, mu_arr.shape[-1]))
-    max_mu = np.max(mu_arr)
-    min_gamma = np.min(disp_arr)
+    disp_arr = model.disp_arr
     c = 2 * math.e**(-1/2)
-
-    info_term2 = mu_arr / (disp_arr * (disp_arr + mu_arr))
-    eps_min = abs_tol / np.max(info_term2)
-    eps_max = abs_tol / np.max(info_term2)
+    ## mask to only those targets that cannot use the information approximation
+    quad_targs = (model.rel_err_bound > approx_tol).flatten() & (np.isfinite(model.disp_arr)).flatten()
+    ## return approximation if no targets are selected for quadrature
+    if not quad_targs.any():
+        return np.sum(mu_arr**2 / (2 * disp_arr**4), axis = 1)
+    quad_mus   = mu_arr[quad_targs, :]
+    approx_mus = mu_arr[~quad_targs, :]
+    quad_disps   = disp_arr[quad_targs] * np.ones((1, mu_arr.shape[-1]))
+    approx_disps = disp_arr[~quad_targs] * np.ones((1, mu_arr.shape[-1]))
+    ## compute max
+    max_mu = np.max(quad_mus)
+    min_gamma = np.min(quad_disps)
+    info_term2 = quad_mus / (quad_disps * (quad_disps + quad_mus))
+    min_info = np.min(info_term2)
+    eps_min = trunc_tol * min_info
+    eps_max = trunc_tol * min_info
 
     t_min = min(np.sqrt(2 * (math.e - 1) * eps_min / (math.e * max_mu)), 1)
     t_max = max((2 / min_gamma) * np.log(c * np.log(1 + max_mu / min_gamma) / (min_gamma * (1 - 1 / math.e) * eps_max)), 1)
@@ -75,27 +89,30 @@ def info_disp_disp(
         one_min_r = -np.expm1(-gamma * log_1p_q)
         return w_func * one_min_r * exp_s / term2
 
-    obs_vals, _ = scipy.integrate.quad_vec(integrand, s_min, s_max, args = (disp_arr, mu_arr, info_term2), epsrel = 1e-10, norm = 'max')
-    info_disp = obs_vals * info_term2 - info_term2
+    obs_vals, _ = scipy.integrate.quad_vec(integrand, s_min, s_max, args = (quad_disps, quad_mus, info_term2), epsrel = rel_tol / 100, norm = 'max')
+    fin_info_disp = (obs_vals - 1) * info_term2
     max_rel_targ_err = 1
     n_iter = 0
     err = 0
 
-    while max_rel_targ_err > rel_tol and n_iter < 8:
+    while max_rel_targ_err > rel_tol and n_iter < 10:
         s_min -= width
         s_max += width
         n_iter += 1
-        obs_vals, err = scipy.integrate.quad_vec(integrand, s_min, s_max, args = (disp_arr, mu_arr, info_term2), epsrel = 1e-10, norm = 'max')
-        info_disp2 = (obs_vals - 1) * info_term2 
-        max_rel_targ_err = np.max(np.sum(abs(info_disp2 - info_disp), axis = 1) / np.sum(abs(info_disp2), axis = 1))
-        info_disp = info_disp2
+        obs_vals, err = scipy.integrate.quad_vec(integrand, s_min, s_max, args = (quad_disps, quad_mus, info_term2), epsrel = rel_tol / 100, norm = 'max')
+        fin_info_disp2 = (obs_vals - 1) * info_term2 
+        max_rel_targ_err = np.max(np.sum(abs(fin_info_disp2 - fin_info_disp), axis = 1) / np.sum(abs(fin_info_disp2), axis = 1))
+        fin_info_disp = fin_info_disp2
 
-    if max_rel_targ_err > 1e-8 and n_iter == 8:
+    if max_rel_targ_err > rel_tol:
         print('Maximum iterations reached.')
     
-    if err * 1e8 > 0.1:
+    if err > 0.1 * rel_tol:
         print('Quadrature error overwhelms truncation error')
 
+    info_disp = np.zeros((mu_arr.shape))
+    info_disp[quad_targs, :] = fin_info_disp
+    info_disp[~quad_targs, :] = approx_mus**2 / (2 * approx_disps**4)
     return np.sum(info_disp, axis = 1)
 
 
@@ -117,6 +134,12 @@ def info_disp_disp_old(
     ## can precompute trigamma expectation
     mu_arr = model.compute_mu()
     disp_arr = model.disp_arr
+
+    fin_disp = np.isfinite(model.disp_arr).flatten()
+
+    mu_arr = mu_arr[fin_disp, :]
+    disp_arr = disp_arr[fin_disp] * np.ones((1, mu_arr.shape[-1]))
+
     probs = disp_arr / (disp_arr + mu_arr)
     max_vals = scipy.stats.nbinom.ppf(1.0 - tol, disp_arr, probs)
     max_vals = np.array(np.ceil(max_vals), dtype = 'int')
@@ -128,8 +151,15 @@ def info_disp_disp_old(
         return -np.sum(vals * ps)
 
     tg_exp_v = np.vectorize(tg_exp_ij)
-    tg_exps = tg_exp_v(max_vals, disp_arr * np.ones((1, model.data.n_samps)), probs)
-    return -np.sum(tg_exps + mu_arr / (disp_arr * (disp_arr + mu_arr)), axis = 1)
+    tg_exps = tg_exp_v(max_vals, disp_arr, probs)
+    #tg_exps = tg_exp_v(max_vals, disp_arr * np.ones((1, model.data.n_samps)), probs)
+
+    fin_info_disp = -np.sum(tg_exps + mu_arr / (disp_arr * (disp_arr + mu_arr)), axis = 1)
+
+    info_disp = np.zeros((model.compute_mu().shape[0]))
+    info_disp[fin_disp] = fin_info_disp
+
+    return info_disp #-np.sum(tg_exps + mu_arr / (disp_arr * (disp_arr + mu_arr)), axis = 1)
 
 
 def info_var_comp_j_var_comp_l(

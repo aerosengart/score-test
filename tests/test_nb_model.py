@@ -26,6 +26,16 @@ def test_nb_simul(simul_data, nb_model):
     #assert np.allclose(model.mu_arr, model.compute_mu())
     assert not np.allclose(model.compute_mu(), last_mu)
 
+
+def test_nb_clip(simul_data, nb_model):
+    data = simul_data('tests/data/nb_data.yaml')
+    data.resample()
+    model = nb_model('tests/data/nb_model_clip.yaml', data)
+    for i in range(data.n_targs):
+        assert np.all(model.disp_arr[i, :] >= model.disp_clip_lb[i])
+        assert np.all(model.disp_arr[i, :] <= model.disp_clip_ub[i])
+
+
 def test_nb_use_true(simul_data, nb_model):
     ## n_samps: 50
     ## n_targs: 100

@@ -23,6 +23,16 @@ class Model(model.Model):
             ## reciprocal because of parametrization in glmGamPoi
             self.estim_disp = [1 / x for x in config['global_disp']]
 
+        ## set relative error tolerance for dispersion information estimation
+        self.rel_err_tol = float(config['rel_err_tol'])
+
+        if 'clip_disp' in config:
+            self.clip_disp = True
+            ## set clipping bounds --- do this always but don't always clip
+            self.set_disp_clip_bounds(float(config['clip_disp']['disp_clip_lb']), float(config['clip_disp']['disp_clip_tol']), float(config['clip_disp']['disp_clip_max']))
+        else:
+            self.clip_disp = False
+
         ## estimate the other parameters via maximum likelihood
         self.set_dist_params_estim()
 
@@ -31,7 +41,29 @@ class Model(model.Model):
     ## ---------------------------------------------------------------------- ##
     def set_disp_arr(self, disp_arr):
         """Set negative binomial dispersion/scale parameter."""
-        self.disp_arr = disp_arr
+        ## clip dispersion
+        if self.clip_disp:
+            self.disp_arr = np.clip(
+                disp_arr, 
+                a_min = self.disp_clip_lb,
+                a_max = self.disp_clip_ub
+            )
+        else:
+            self.disp_arr = disp_arr
+        ## relative error bound only holds for iota <= 1 <-> gamma >= 1
+        clip_disp = self.disp_arr
+        use_quad = (clip_disp < 1.0) | (~np.isfinite(clip_disp))
+        disp_expand = np.tile(clip_disp, (1, self.data.n_samps))
+        rel_err_bound = ((12 + 7 / 2) * self.mu_arr**4 \
+        + (41 / 3) * self.mu_arr**3 \
+        + (5 / 2) * self.mu_arr**2) * (1 / disp_expand) 
+        rel_err_bound += self.mu_arr**5 * (1 / disp_expand**2)
+        rel_err_bound = np.expand_dims(np.sum(rel_err_bound, axis = 1), 1)
+        rel_err_bound = rel_err_bound / np.expand_dims(np.sum(self.mu_arr**2 / 2, axis = 1), 1)
+        ## use quadrature if anything is infinite or relative error is too large
+        rel_err_bound[~np.isfinite(rel_err_bound)] = np.inf
+        rel_err_bound[use_quad] = np.inf
+        self.rel_err_bound = rel_err_bound
 
     def set_dist_params_estim(self):
         """Compute the maximum likelihood estimate for the fixed effects and the negative binomial dispersion/scale parameters. Also compute the estimated means because there are adjustments made by glmGamPoi.
@@ -52,9 +84,32 @@ class Model(model.Model):
         else:
             fx_effs, disp_arr, offsets, mu_arr = glmgampoi.fit(model = self)
         self.set_fx_effs_arr(fx_effs)
-        self.set_disp_arr(disp_arr)
         self.set_offsets(offsets)
         self.set_mu_arr(mu_arr)
+        self.set_disp_arr(disp_arr)
+
+    def set_disp_clip_bounds(self, lb, ub_tol, ub_max):
+        """Estimate and set the clipping range (disp_clip_lb, disp_clip_ub) for the dispersion parameter. 
+
+        ARGS:
+            self
+        RETURNS:
+            None
+        RAISES:
+            None
+        """
+        if self.use_true:
+            mu_arr = self.data.compute_mu()
+        else:
+            mu_arr = glmgampoi.estim_disp_clip(model = self)
+        estim_se = np.sqrt(np.sum(mu_arr**2, axis = 1) / 2)
+        candid_bound = np.expand_dims(estim_se * ub_tol, 1)
+        if np.isnan(candid_bound).any() or np.isinf(candid_bound).any():
+            print(f'Pilot fit failed. Truncating {np.sum(~np.isfinite(candid_bound))} targets to ub_max from configuration')
+            candid_bound[~np.isfinite(candid_bound)] = ub_max
+        self.disp_clip_ub = np.fmax(candid_bound, ub_max)
+        self.disp_clip_lb = lb * np.ones(self.disp_clip_ub.shape)
+        
 
     ## ---------------------------------------------------------------------- ##
     ## COMPUTATIONS                                                           ##
