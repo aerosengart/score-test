@@ -205,6 +205,12 @@ def main():
                 'min_disp': np.min(model.disp_arr, axis = 0).tolist(),
                 'max_disp': np.max(model.disp_arr, axis = 0).tolist(),
                 'med_disp': np.median(model.disp_arr, axis = 0).tolist(),
+                'clip_disp':
+                    {
+                        'n_clipped': int(np.sum(model.raw_disp_arr != model.disp_arr)),
+                        'n_pilot_fail': model.n_targs_pilot_fail,
+                        'n_empty_clip_range': model.n_targs_bad_candid
+                    }
             }
             ## try to compute score 
             try:
@@ -223,13 +229,14 @@ def main():
             }
             ## try to compute information components
             try:
-                info_mat = info.compute_info_eff(model, scale_val)
+                info_mat, summary = info.compute_info_eff(model, scale_val)
                 info_inv = np.linalg.pinv(info_mat)
             except Exception as err:
                 logger.error('Failed to compute efficient information. Error: %s', err)
                 continue
             logger.info('Computed efficient information')
             test_info['info_inv'] = info_inv.tolist()
+            test_info['disp_disp_block'] = summary
 
             ## try to find infimum
             try:

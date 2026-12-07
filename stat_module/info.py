@@ -52,6 +52,7 @@ def info_disp_disp(
         width      - positive float; increment for integral limits
     RETURNS:
         np.array - the covariance matrix for the score components for the dispersion parameters (n_targs,)
+        summary  - dictionary for reporting convergence, error rates, etc.
     RAISES:
         None
     """
@@ -60,9 +61,18 @@ def info_disp_disp(
     c = 2 * math.e**(-1/2)
     ## mask to only those targets that cannot use the information approximation
     quad_targs = (model.rel_err_bound > approx_tol).flatten() & (np.isfinite(model.disp_arr)).flatten()
+    conv_code = 0
+    quad_code = 0
+    summary = {
+        'n_targs_poi_approx': int(np.sum(quad_targs)),
+        'n_targs_quadrature': int(model.data.n_targs - np.sum(quad_targs)),
+        'poi_boundary_rate': float(np.sum(quad_targs) / model.data.n_targs),
+        'convergence': conv_code,
+        'quad_vs_trunc': quad_code
+    }
     ## return approximation if no targets are selected for quadrature
     if not quad_targs.any():
-        return np.sum(mu_arr**2 / (2 * disp_arr**4), axis = 1)
+        return np.sum(mu_arr**2 / (2 * disp_arr**4), axis = 1), summary
     quad_mus   = mu_arr[quad_targs, :]
     approx_mus = mu_arr[~quad_targs, :]
     quad_disps   = disp_arr[quad_targs] * np.ones((1, mu_arr.shape[-1]))
@@ -106,14 +116,16 @@ def info_disp_disp(
 
     if max_rel_targ_err > rel_tol:
         print('Maximum iterations reached.')
+        summary['convergence'] = 1
     
     if err > 0.1 * rel_tol:
         print('Quadrature error overwhelms truncation error')
+        summary['quad_vs_trunc'] = 1
 
     info_disp = np.zeros((mu_arr.shape))
     info_disp[quad_targs, :] = fin_info_disp
     info_disp[~quad_targs, :] = approx_mus**2 / (2 * approx_disps**4)
-    return np.sum(info_disp, axis = 1)
+    return np.sum(info_disp, axis = 1), summary
 
 
 def info_disp_disp_old(
@@ -253,7 +265,8 @@ def info_disp_var_comp(model) -> np.array:
         model       - an instance of class Model
         j           - int; index of variance components score
     RETURNS:
-        np.array - the covariance of score for variance components and j-th coordinate of var_comp (n_targs, q, 1)
+        np.array   - the covariance of score for variance components and j-th coordinate of var_comp (n_targs, q, 1)
+        dictionary - reporting results for dispersion parameter
     RAISES:
         None
     """
@@ -273,7 +286,7 @@ def compute_info_eff(
         model       - an instance of class Model
         scale_val   - float; scaling value used to scale the score vector
     RETURNS:
-        three jax.numpy arrays; the upper left block of the information matrix under H0 corresponding to the fixed effects covariances (p*, p*), the rightmost "rectangle" block corresponding to the covariances of the fixed effects and variance components (p*, q), the lower right block corresopnding to the variance components covariances (q, q)
+        jax.numpy array; efficient information matrix (n_targs, q, q)
     RAISES: None
     """
     ## initializations
@@ -281,10 +294,10 @@ def compute_info_eff(
     info_var = np.zeros((q, q))
 
     ## fx effs
-    info_fx      = info_fx_effs_fx_effs(model)
-    info_disp    = info_disp_disp(model)
-    info_fx_vc   = info_fx_effs_var_comp(model)
-    info_disp_vc = info_disp_var_comp(model)
+    info_fx                         = info_fx_effs_fx_effs(model)
+    info_disp, info_disp_summary    = info_disp_disp(model)
+    info_fx_vc                      = info_fx_effs_var_comp(model)
+    info_disp_vc                    = info_disp_var_comp(model)
 
     for idx1 in range(q):
         for idx2 in range(idx1 + 1):
@@ -307,66 +320,10 @@ def compute_info_eff(
     mask = ~np.isinf(model.disp_arr).squeeze()
     info_disp_crct = np.zeros((model.data.n_targs, model.data.z_arr.shape[-1], model.data.z_arr.shape[-1]))
     d_crct_vals = info_disp_vc[mask] @ np.linalg.solve(info_disp[mask][:, None, None], np.swapaxes(info_disp_vc[mask], 1, 2))
+    info_disp_summary['n_targs_inf_disp_after_clip'] = int(np.sum(~mask))
     info_disp_crct[mask] = d_crct_vals
-    #info_disp_crct = info_disp_vc @ np.linalg.solve(info_disp[:, None, None], np.swapaxes(info_disp_vc, 1, 2))
     info_eff = info_var - info_fx_crct.sum(axis = 0) - info_disp_crct.sum(axis = 0)
-
     if scale_val is not None:
         info_eff  /= scale_val**2
-    return info_eff
-
-
-
-
-
-
-
-
-
-
-
-# def compute_info(
-#         model,
-#         scale_val: float = None
-#     ) -> np.array:
-#     """
-#     Compute the (scaled) information matrix under H0. 
-
-#     ARGS:
-#         model       - an instance of class Model
-#         scale_val   - float; scaling value used to scale the score vector
-#     RETURNS:
-#         three jax.numpy arrays; the upper left block of the information matrix under H0 corresponding to the fixed effects covariances (p*, p*), the rightmost "rectangle" block corresponding to the covariances of the fixed effects and variance components (p*, q), the lower right block corresopnding to the variance components covariances (q, q)
-#     RAISES: None
-#     """
-#     q = model.data.z_arr.shape[-1]
-#     ## initializations
-#     p = model.data.x_arr.shape[-1]
-#     info_fx_var = np.zeros((model.data.n_targs, p, q))
-#     info_var = np.zeros((q, q))
-
-#     ## fx effs
-#     info_fx_effs = info_fx_effs_fx_effs(model)
-#     # info_arr = info_arr.at[0:total_p, 0:total_p].set(info_fx_effs)
-
-#     for idx1 in range(q):
-#         info_fx_tau_j = info_fx_effs_var_comp_j(model, j = idx1)
-#         info_fx_var = info_fx_var.at[:, :, idx1].set(info_fx_tau_j)
-
-#         for idx2 in range(idx1 + 1):
-#             info_tau_tau = info_var_comp_j_var_comp_l(
-#                 model,
-#                 j = idx1,
-#                 l = idx2
-#             )
-#             info_var = info_var.at[idx1, idx2].set(info_tau_tau)
-#             info_var = info_var.at[idx2, idx1].set(info_tau_tau)
-
-#     if scale_val is not None:
-#         info_fx_effs /= scale_val**2 
-#         info_fx_var  /= scale_val**2
-#         info_var     /= scale_val**2
-#     return info_fx_effs, info_fx_var, info_var
-
-
+    return info_eff, info_disp_summary
 

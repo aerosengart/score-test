@@ -129,10 +129,10 @@ def compute_score_eff(model, scale: bool = True) -> np.array:
     score_vc = compute_score_var_comp(model)
     score_f = compute_score_fx_effs(model)
     score_d = compute_score_disp(model)
-    info_f_vc = info.info_fx_effs_var_comp(model)
-    info_d_vc = info.info_disp_var_comp(model)
-    info_ff = info.info_fx_effs_fx_effs(model)
-    info_dd = info.info_disp_disp(model)
+    info_f_vc  = info.info_fx_effs_var_comp(model)
+    info_d_vc  = info.info_disp_var_comp(model)
+    info_ff    = info.info_fx_effs_fx_effs(model)
+    info_dd, _ = info.info_disp_disp(model)
     ## corrections
     try:
         fx_crct = info_f_vc @ np.linalg.solve(info_ff, score_f[:, :, None])
@@ -143,7 +143,6 @@ def compute_score_eff(model, scale: bool = True) -> np.array:
     d_crct = np.zeros((model.data.n_targs, model.data.z_arr.shape[-1], 1))
     d_crct_vals = info_d_vc[mask] @ np.linalg.solve(info_dd[mask][:, None, None], score_d[mask][:, None])
     d_crct[mask] = d_crct_vals
-    # d_crct = info_d_vc @ np.linalg.solve(info_dd[:, None, None], score_d[:, :, None])
     scores = (score_vc[:, :, None] - fx_crct - d_crct).sum(axis = 0)
     if scale:
         ## 2-norm

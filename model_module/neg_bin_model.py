@@ -66,6 +66,7 @@ class Model(model.Model):
         rel_err_bound[~np.isfinite(rel_err_bound)] = np.inf
         rel_err_bound[use_quad] = np.inf
         self.rel_err_bound = rel_err_bound
+        self.n_targs_use_quad = np.sum(~np.isfinite(rel_err_bound))
 
     def set_dist_params_estim(self):
         """Compute the maximum likelihood estimate for the fixed effects and the negative binomial dispersion/scale parameters. Also compute the estimated means because there are adjustments made by glmGamPoi.
@@ -110,6 +111,8 @@ class Model(model.Model):
         RAISES:
             None
         """
+        n_targs_pilot_fail = 0
+        n_targs_bad_candid = 0
         if self.use_true:
             mu_arr = self.data.compute_mu()
         else:
@@ -119,13 +122,17 @@ class Model(model.Model):
         pilot_fail = np.isnan(candid_bound) | np.isinf(candid_bound)
         bad_candids = (candid_bound <= lb)
         if pilot_fail.any():
-            print(f'Pilot fit failed. Truncating {np.sum(pilot_fail)} targets to upper bound = lower bound + fallback offset from configuration')
+            n_targs_pilot_fail = np.sum(pilot_fail)
+            print(f'Pilot fit failed. Truncating {n_targs_pilot_fail} targets to upper bound = lower bound + fallback offset from configuration')
             candid_bound[pilot_fail] = fallback_os + lb
         if bad_candids.any():
-            print(f'Empty clipping range. Truncating {np.sum(bad_candids)} targets to upper bound = lower bound + fallback offset from configuration')
+            n_targs_bad_candid = np.sum(bad_candids)
+            print(f'Empty clipping range. Truncating {n_targs_bad_candid} targets to upper bound = lower bound + fallback offset from configuration')
             candid_bound[bad_candids] = fallback_os + lb
         self.disp_clip_ub = candid_bound
         self.disp_clip_lb = lb * np.ones(self.disp_clip_ub.shape)
+        self.n_targs_pilot_fail = int(n_targs_pilot_fail)
+        self.n_targs_bad_candid = int(n_targs_bad_candid)
         
 
     ## ---------------------------------------------------------------------- ##

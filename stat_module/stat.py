@@ -41,7 +41,7 @@ def compute_score_stat(model, one_sided = False):
         scale = model.scale
     )
 
-    info_mat = info.compute_info_eff(model, scale_val)
+    info_mat, summary = info.compute_info_eff(model, scale_val)
     info_inv = np.linalg.pinv(info_mat)
     
     ## find infimum if one-sided test. otherwise set to 0
