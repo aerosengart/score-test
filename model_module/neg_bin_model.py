@@ -29,7 +29,7 @@ class Model(model.Model):
         if 'clip_disp' in config:
             self.clip_disp = True
             ## set clipping bounds --- do this always but don't always clip
-            self.set_disp_clip_bounds(float(config['clip_disp']['disp_clip_lb']), float(config['clip_disp']['disp_clip_tol']), float(config['clip_disp']['disp_clip_max']))
+            self.set_disp_clip_bounds(float(config['clip_disp']['lb']), float(config['clip_disp']['detect_tol']), float(config['clip_disp']['fallback_offset']))
         else:
             self.clip_disp = False
 
@@ -41,6 +41,8 @@ class Model(model.Model):
     ## ---------------------------------------------------------------------- ##
     def set_disp_arr(self, disp_arr):
         """Set negative binomial dispersion/scale parameter."""
+        ## set unclipped version as well
+        self.raw_disp_arr = disp_arr
         ## clip dispersion
         if self.clip_disp:
             self.disp_arr = np.clip(
@@ -88,11 +90,21 @@ class Model(model.Model):
         self.set_mu_arr(mu_arr)
         self.set_disp_arr(disp_arr)
 
-    def set_disp_clip_bounds(self, lb, ub_tol, ub_max):
+    def set_disp_clip_bounds(self, lb, detect_tol, fallback_os):
         """Estimate and set the clipping range (disp_clip_lb, disp_clip_ub) for the dispersion parameter. 
 
+        disp_clip_lb is explicitly set via the corresponding entry in the model configuration file. 
+
+        disp_clip_ub is computed as the threshold at which the difference between Poisson/Negative Binomial are practically indistinguishable. it computed as the square root of the Poisson information scaled by the detection tolerance, `detect_tol`.
+        
+        if disp_clip_ub <= disp_clip_lb, then disp_clip_ub is updated to be disp_clip_lb + fallback offset from the configuration file. fallback offset should be large enough to cover all realistic values of gamma_i but not too large as to negate the numerical stability of the quadrature implementation in info_disp_disp. something around 1e2-1e3 should be fine.
+    
+        estimate standard errors rely on computing the means for each observation, which we do by running a "pilot fit" that is a Poisson GLM. if this fit fails (e.g. doesn't converge, has infinite estimates, etc.), then disp_clip_ub is updated to be disp_clip_lb + fallback offset as well.
+
         ARGS:
-            self
+            lb          - positive float; clipping lower bound
+            detect_tol  - positive float; upper bound detection tolerance
+            fallback_os - positive float; fallback offset
         RETURNS:
             None
         RAISES:
@@ -102,12 +114,17 @@ class Model(model.Model):
             mu_arr = self.data.compute_mu()
         else:
             mu_arr = glmgampoi.estim_disp_clip(model = self)
-        estim_se = np.sqrt(np.sum(mu_arr**2, axis = 1) / 2)
-        candid_bound = np.expand_dims(estim_se * ub_tol, 1)
-        if np.isnan(candid_bound).any() or np.isinf(candid_bound).any():
-            print(f'Pilot fit failed. Truncating {np.sum(~np.isfinite(candid_bound))} targets to ub_max from configuration')
-            candid_bound[~np.isfinite(candid_bound)] = ub_max
-        self.disp_clip_ub = np.fmax(candid_bound, ub_max)
+        poi_info = np.sqrt(np.sum(mu_arr**2, axis = 1) / 2)
+        candid_bound = np.expand_dims(poi_info * detect_tol, 1)
+        pilot_fail = np.isnan(candid_bound) | np.isinf(candid_bound)
+        bad_candids = (candid_bound <= lb)
+        if pilot_fail.any():
+            print(f'Pilot fit failed. Truncating {np.sum(pilot_fail)} targets to upper bound = lower bound + fallback offset from configuration')
+            candid_bound[pilot_fail] = fallback_os + lb
+        if bad_candids.any():
+            print(f'Empty clipping range. Truncating {np.sum(bad_candids)} targets to upper bound = lower bound + fallback offset from configuration')
+            candid_bound[bad_candids] = fallback_os + lb
+        self.disp_clip_ub = candid_bound
         self.disp_clip_lb = lb * np.ones(self.disp_clip_ub.shape)
         
 

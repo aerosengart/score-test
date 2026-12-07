@@ -81,4 +81,7 @@ class Data(custom_data.Data):
             None
         """
         y_arr = np.array(self.rng.poisson(lam = self.compute_mu()))
+        while 0.0 in np.sum(y_arr, axis = 0) or 0.0 in np.sum(y_arr, axis = 1):
+            print("Resampling due to 0 total counts in row/column.")
+            y_arr = np.array(self.rng.poisson(lam = self.compute_mu()))
         return y_arr

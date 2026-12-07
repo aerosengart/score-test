@@ -80,6 +80,7 @@ def compute_delta_inv_omega(model) -> np.array:
     return delta_inv_omega_vals
 
 
+
 def compute_epsilon(model) -> np.array:
     """
     Compute and return the epsilon_i values.
@@ -99,20 +100,51 @@ def compute_epsilon(model) -> np.array:
     RETURNS: np.array (n_targs, n_samps)
     RAISES: None
     """
-    ## initial computations
-    g_prime_vals   = model.compute_g_prime()
-    g_prime_2_vals = model.compute_g_prime_2()
-    v_vals         = model.compute_v()
-    v_prime_vals   = model.compute_v_prime()
+    mu_arr = model.mu_arr
+    disp_arr = np.tile(model.disp_arr, (1, mu_arr.shape[-1]))
     ## compute epsilon_i values
     with np.errstate(divide = 'ignore', invalid = 'ignore'):
-        numer_vals = v_prime_vals * g_prime_vals + v_vals * g_prime_2_vals
-        denom_vals = v_vals**2 * g_prime_vals**3
+        numer_vals = 1 / disp_arr
+        denom_vals = (1 + mu_arr / disp_arr)**2 / mu_arr
         eps_vals = numer_vals / denom_vals
     nan_eps = np.where(np.isnan(eps_vals))
     eps_vals[nan_eps] = 0.0
-    #eps_vals = eps_vals.at[nan_eps].set(0.0)
     return eps_vals
+
+
+# def compute_epsilon(model) -> np.array:
+#     """
+#     Compute and return the epsilon_i values.
+
+#     Should equal zero for canonical links (Poisson case)
+
+#     numer = (1 + 2 * mu / disp) * (1 / mu) + (mu + mu^2 / disp) * (-1 / mu^2)
+#           = (1 / mu + 2 / disp) - (1 / mu + 1 / disp)
+#           = 1 / disp
+#     denom = (mu + mu^2 / disp)^2 * (1 / mu^3)
+#           = (mu * (1 + mu / disp))^2 / mu^3
+#           = (1 + mu / disp)^2 / mu
+
+#     as mu -> 0, numer -> 0 and denom -> Inf so eps -> 0
+
+#     ARGS: model - an instance of class Model
+#     RETURNS: np.array (n_targs, n_samps)
+#     RAISES: None
+#     """
+#     ## initial computations
+#     g_prime_vals   = model.compute_g_prime()
+#     g_prime_2_vals = model.compute_g_prime_2()
+#     v_vals         = model.compute_v()
+#     v_prime_vals   = model.compute_v_prime()
+#     ## compute epsilon_i values
+#     with np.errstate(divide = 'ignore', invalid = 'ignore'):
+#         numer_vals = v_prime_vals * g_prime_vals + v_vals * g_prime_2_vals
+#         denom_vals = v_vals**2 * g_prime_vals**3
+#         eps_vals = numer_vals / denom_vals
+#     nan_eps = np.where(np.isnan(eps_vals))
+#     eps_vals[nan_eps] = 0.0
+#     #eps_vals = eps_vals.at[nan_eps].set(0.0)
+#     return eps_vals
 
 
 def compute_xi(model) -> np.array:

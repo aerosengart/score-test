@@ -94,6 +94,9 @@ class Data(custom_data.Data):
         probs = np.divide(self.disp_arr, np.add(self.compute_mu(), self.disp_arr))
         succs = self.disp_arr
         y_arr = np.array(self.rng.negative_binomial(n = succs, p = probs))
+        while 0.0 in np.sum(y_arr, axis = 0) or 0.0 in np.sum(y_arr, axis = 1):
+            print("Resampling due to 0 total counts in row/column.")
+            y_arr = np.array(self.rng.negative_binomial(n = succs, p = probs))
         return y_arr
 
     def draw_disp(self):

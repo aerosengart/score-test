@@ -127,7 +127,7 @@ def info_disp_disp_old(
         model  - an instance of class Model
         tol    - positive float
     RETURNS:
-        np.array - the covariance matrix for the score components for the dispersion parameters (n_targs, 1, 1)
+        np.array - the covariance matrix for the score components for the dispersion parameters (n_targs,)
     RAISES:
         None
     """
@@ -175,7 +175,7 @@ def info_var_comp_j_var_comp_l(
         j     - int; first index of tau sqr score
         l     - int; second index of tau sqr score
     RETURNS:
-        np.array - the covariance of the score component corresponding to the j-th and l-th coordinates of var_comp (1, 1)
+        np.array - the covariance of the score component corresponding to the j-th and l-th coordinates of var_comp (n_targs,)
     RAISES:
         None
     """
@@ -184,14 +184,12 @@ def info_var_comp_j_var_comp_l(
     ## (n_samps, n_samps)
     a_j_arr = intermed.compute_a_j(model, j = j)
     a_l_arr = intermed.compute_a_j(model, j = l)
-
     def wrap_func(r_arr):
         val = np.sum(np.multiply(a_j_arr, np.multiply(r_arr, a_l_arr)))
         return np.expand_dims(val, 0)
+    ## (n_targs,)
     vals = np.concatenate([wrap_func(r_arr) for r_arr in r_arrs], axis = 0)
-    # vmap_func = jax.vmap(wrap_func, in_axes = [0])
-    # vals = vmap_func(r_arrs)
-    return np.sum(vals) / 4
+    return vals / 4
 
 def info_fx_effs_var_comp_j(
         model,
@@ -295,8 +293,8 @@ def compute_info_eff(
                 j = idx1,
                 l = idx2
             )
-            info_var[idx1, idx2] = info_tau_tau
-            info_var[idx2, idx1] = info_tau_tau
+            info_var[idx1, idx2] = info_tau_tau.sum()
+            info_var[idx2, idx1] = info_tau_tau.sum()
             #info_var = info_var.at[idx1, idx2].set(info_tau_tau)
             #info_var = info_var.at[idx2, idx1].set(info_tau_tau)
 
