@@ -115,11 +115,11 @@ def info_disp_disp(
         fin_info_disp = fin_info_disp2
 
     if max_rel_targ_err > rel_tol:
-        print('Maximum iterations reached.')
+        #print('Maximum iterations reached.')
         summary['convergence'] = 1
     
     if err > 0.1 * rel_tol:
-        print('Quadrature error overwhelms truncation error')
+        #print('Quadrature error overwhelms truncation error')
         summary['quad_vs_trunc'] = 1
 
     info_disp = np.zeros((mu_arr.shape))

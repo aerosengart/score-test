@@ -25,7 +25,7 @@ args = parser.parse_args()
 
 out_file = os.path.join(args.out_dir, 'anchor_score_test_summary.csv')
 with open(out_file, 'w') as out:
-    out.write('idx,anchor,n_samps,n_targs,one_sided_test_stat,two_sided_test_stat,one_sided_p_val,two_sided_p_val\n')
+    out.write('idx,anchor,total_time,n_samps,n_targs,n_disp_clip,quad_conv_code,quad_err_code,poi_bound_rate,one_sided_test_stat,two_sided_test_stat,one_sided_p_val,two_sided_p_val\n')
     files = os.listdir(args.json_dir)
     for i in tqdm(range(len(files))):
         f = files[i]
@@ -45,8 +45,13 @@ with open(out_file, 'w') as out:
             two_sided_t = float(json_obj['test']['two_side'])
             one_sided_p = float(json_obj['test']['one_side_p'])
             two_sided_p = float(json_obj['test']['two_side_p'])
+            n_disp_clip = int(json_obj['model']['clip_disp']['n_clipped'])
+            quad_conv = int(json_obj['test']['info_disp_disp']['convergence'])
+            quad_err = int(json_obj['test']['info_disp_disp']['quad_vs_trunc'])
+            poi_rate = float(json_obj['test']['info_disp_disp']['poi_boundary_rate'])
+            total_time = float(json_obj['timing']['total'])
             ## write to file
-            out.write(f'{anchor_idx[0]},{anchor_idx[-1]},{n_samps},{n_targs},{one_sided_t},{two_sided_t},{one_sided_p},{two_sided_p}\n')
+            out.write(f'{anchor_idx[0]},{anchor_idx[-1]},{total_time},{n_samps},{n_targs},{n_disp_clip},{quad_conv},{quad_err},{poi_rate},{one_sided_t},{two_sided_t},{one_sided_p},{two_sided_p}\n')
 
 ## add BY corrected p-values
 file_conts = pd.read_csv(out_file)

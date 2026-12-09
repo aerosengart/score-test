@@ -32,7 +32,6 @@ end_idx=$(( ($SLURM_ARRAY_TASK_ID * $6) + $5 - 1 ))
 ## make sure we don't exceed total number of anchors in anchor_list
 end_idx=$(( $end_idx < $7 ? $end_idx : $7 ))
 
-
 ## write job output to scratch
 SCRATCH_DIR="$4/slurm-$SLURM_ARRAY_JOB_ID-$SLURM_ARRAY_TASK_ID"
 mkdir -p "$SCRATCH_DIR"
