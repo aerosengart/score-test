@@ -9,4 +9,4 @@
 module load GCCcore/13.3.0
 module load Miniconda3
 
-conda run -n score-test python python_scripts/signf_anchors.py --cfg analyses/amman/2026_10_05/d_amman.yaml
+conda run -n score-test python python_scripts/signf_anchors.py --cfg analyses/amman/2026_10_05/x_lab_z_date/signf_anch.yaml

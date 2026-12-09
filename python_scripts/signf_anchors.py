@@ -23,7 +23,7 @@ from tqdm import tqdm
 
 sys.path.append('/scratch/group/p.mth240028.000/score-test/score-test')
 from data_module.dispatch  import data_types
-
+from data_module.helpers   import extract_satc_from_bin, sparse_rep_to_table
 
 ## create an argument parser and add options
 parser = jsonargparse.ArgumentParser()
@@ -34,6 +34,7 @@ parser.add_argument('--d_config',
                     type = jsonargparse.typing.Path)
 parser.add_argument("--splash_file", type = str, help = "path to result.after_correction.all_anchors.tsv file")
 parser.add_argument("--score_file", type = str, help = "path to anchor_score_test_summary.csv file")
+parser.add_argument("--anchor_key", type = str, help = "path to anchor_bin_key.csv file")
 parser.add_argument("--alpha", type = float, help = "level cut-off")
 parser.add_argument("--output", type = str, help = "path to output directory")
 args = parser.parse_args()
@@ -48,6 +49,7 @@ with open(args.d_config, 'r') as file:
     d_dict = yaml.safe_load(file)
 
 ## read in files and sort by descending total counts
+anch_key = pd.read_csv(args.anchor_key, sep = ',', header = 0)
 splash = pd.read_csv(args.splash_file, sep = '\t', header = 0)
 splash = splash.sort_values(by = 'M', ascending = False)
 score  = pd.read_csv(args.score_file, sep = ',', header = 0)
@@ -80,11 +82,11 @@ score_n  = score_signf.shape[0]
 splash_insignf = splash_insignf[:splash_n] 
 score_insignf  = score_insignf[:score_n]
 
-## create lists and write to disc
+## create lists
 splash_calls = pd.concat([splash_signf, splash_insignf])
 score_calls  = pd.concat([score_signf, score_insignf])
-splash_calls.to_csv(os.path.join(out_path, 'splash_calls.csv'), index = False)
-score_calls.to_csv(os.path.join(out_path, 'score_calls.csv'), index = False)
+# splash_calls.to_csv(os.path.join(out_path, 'splash_calls.csv'), index = False)
+# score_calls.to_csv(os.path.join(out_path, 'score_calls.csv'), index = False)
 
 ## initialize filtered call dfs
 splash_file = os.path.join(out_path, 'splash_calls_filt.csv')
@@ -99,6 +101,17 @@ print('Looping over SPLASH calls...')
 for i in tqdm(range(len(splash_calls.index))):
     row = splash_calls.iloc[i, :]
     anchor = row['anchor']
+    key_row = anch_key.loc[anch_key['anchor'] == anchor]
+    bin_idx = key_row['bin']
+    start_idx = key_row['start_idx']
+    nrow = key_row['end_idx'] - start_idx + 1 ## +1 to correct 0-indexing
+
+    ## construct S(A)TC file 
+    anch_table_data = extract_satc_from_bin(d_dict, bin_idx, start_idx, nrow)
+    anch_table_data = anch_table_data.drop('anchor')
+    anch_file = os.path.join(d_dict['paths']['satc_dir'], str(anchor) + '.txt')
+    anch_table_data.write_csv(anch_file, include_header = True)
+
     ## construct target-sample table and filter again
     data  = data_types[d_dict['outcome']](d_dict, anchor)
     y_table = data.construct_y()
@@ -115,12 +128,25 @@ for i in tqdm(range(len(splash_calls.index))):
         row_data = f'{str(anchor)},{str(data.targets[row_sums_g5p[j]])},{row_sums[row_sums_g5p[j]]},{str(y_table[row_sums_g5p[j], :].astype(bool).sum())}\n'
         with open(splash_file, 'a') as file:
             file.write(row_data)
+    ## delete S(A)TC file
+    os.remove(anch_file)
 
 ## loop over rows
 print('Looping over score test calls...')
 for i in tqdm(range(len(score_calls.index))):
     row = score_calls.iloc[i, :]
     anchor = row['anchor']
+    key_row = anch_key.loc[anch_key['anchor'] == anchor]
+    bin_idx = key_row['bin']
+    start_idx = key_row['start_idx']
+    nrow = key_row['end_idx'] - start_idx + 1 ## +1 to correct 0-indexing
+
+    ## construct S(A)TC file 
+    anch_table_data = extract_satc_from_bin(d_dict, bin_idx, start_idx, nrow)
+    anch_table_data = anch_table_data.drop('anchor')
+    anch_file = os.path.join(d_dict['paths']['satc_dir'], str(anchor) + '.txt')
+    anch_table_data.write_csv(anch_file, include_header = True)
+
     ## construct target-sample table and filter again
     data  = data_types[d_dict['outcome']](d_dict, anchor)
     y_table = data.construct_y()
@@ -137,4 +163,6 @@ for i in tqdm(range(len(score_calls.index))):
         row_data = f'{str(row['idx'])},{str(anchor)},{str(data.targets[row_sums_g5p[j]])},{row_sums[row_sums_g5p[j]]},{str(y_table[row_sums_g5p[j], :].astype(bool).sum())}\n'
         with open(score_file, 'a') as file:
             file.write(row_data)
+    ## delete S(A)TC file
+    os.remove(anch_file)
     
