@@ -21,9 +21,8 @@ import numpy as np
 
 from tqdm import tqdm
 
-sys.path.append('/home/arosenga/score-test')
+sys.path.append('/scratch/group/p.mth240028.000/score-test/score-test')
 from data_module.dispatch  import data_types
-
 
 
 ## create an argument parser and add options

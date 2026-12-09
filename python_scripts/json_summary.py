@@ -12,6 +12,7 @@ import json
 import argparse
 
 import pandas as pd
+import polars as pl
 
 from tqdm import tqdm
 
@@ -54,19 +55,28 @@ with open(out_file, 'w') as out:
             out.write(f'{anchor_idx[0]},{anchor_idx[-1]},{total_time},{n_samps},{n_targs},{n_disp_clip},{quad_conv},{quad_err},{poi_rate},{one_sided_t},{two_sided_t},{one_sided_p},{two_sided_p}\n')
 
 ## add BY corrected p-values
-file_conts = pd.read_csv(out_file)
-file_conts['one_sided_p_val_by'] = fdc(
-    ps = file_conts['one_sided_p_val'],
-    method = 'by'
-)
-file_conts['two_sided_p_val_by'] = fdc(
-    ps = file_conts['two_sided_p_val'], 
-    method = 'by'
-)
+#file_conts = pd.read_csv(out_file)
+# file_conts['one_sided_p_val_by'] = fdc(
+#     ps = file_conts['one_sided_p_val'],
+#     method = 'by'
+# )
+# file_conts['two_sided_p_val_by'] = fdc(
+#     ps = file_conts['two_sided_p_val'], 
+#     method = 'by'
+# )
+file_conts = pl.read_csv(out_file, schema_overrides={'one_sided_p_val': pl.Float64, 'two_sided_p_val': pl.Float64}, separator = ',', has_header = True)
+file_conts = file_conts.with_columns([
+    pl.Series(fdc(file_conts['one_sided_p_val'], method = 'by')).alias('one_sided_p_val_by'),
+    pl.Series(fdc(file_conts['two_sided_p_val'], method = 'by')).alias('two_sided_p_val_by'),
+])
+
 ## join with SPLASH output 
 splash_output = os.path.join(args.splash_out_dir, 'result.after_correction.all_anchors.tsv')
-splash_df = pd.read_csv(splash_output, sep = '\t', low_memory = False)
-all_join = file_conts.merge(splash_df, how = 'left', on = 'anchor')
-all_join.to_csv(out_file, index = False)
+#splash_df = pd.read_csv(splash_output, sep = '\t', low_memory = False)
+# all_join = file_conts.merge(splash_df, how = 'left', on = 'anchor')
+# all_join.to_csv(out_file, index = False)
 
+splash_df = pl.read_csv(splash_output, separator = '\t', has_header = True)
+all_join = file_conts.join(splash_df, on = 'anchor', how = 'left')
+all_join.write_csv(out_file, include_header = True)
 
